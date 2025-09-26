@@ -1,0 +1,127 @@
+openapi: 3.0.3
+info:
+  title: IUT SAE API
+  description: API de gestion des utilisateurs
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:2020/api/v1
+
+paths:
+  /users:
+    get:
+      tags:
+        - Users
+      summary: Récupérer tous les utilisateurs
+      responses:
+        '200':
+          description: Liste des utilisateurs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+    post:
+      tags:
+        - Users
+      summary: Créer un nouvel utilisateur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserDto'
+      responses:
+        '201':
+          description: Utilisateur créé
+
+  /users/{id}:
+    get:
+      tags:
+        - Users
+      summary: Récupérer un utilisateur par ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Utilisateur trouvé
+
+    put:
+      tags:
+        - Users
+      summary: Mettre à jour un utilisateur
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserDto'
+      responses:
+        '200':
+          description: Utilisateur mis à jour
+
+    delete:
+      tags:
+        - Users
+      summary: Supprimer un utilisateur
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Utilisateur supprimé
+
+components:
+  schemas:
+    CreateUserDto:
+      type: object
+      required:
+        - name
+        - email
+        - age
+      properties:
+        name:
+          type: string
+          example: "Arthur Dupont"
+        email:
+          type: string
+          example: "arthur.dupont@example.com"
+        age:
+          type: integer
+          example: 24
+
+    UpdateUserDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: "Arthur Martin"
+        email:
+          type: string
+          example: "arthur.martin@example.com"
+        age:
+          type: integer
+          example: 25
+
+    ApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+        timestamp:
+          type: integer

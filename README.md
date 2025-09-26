@@ -1,93 +1,327 @@
-# ktor_api
+# Guide Architecture API Kotlin Ktor
 
+Ce guide présente l'architecture mise en place pour développer une API REST avec Kotlin et Ktor.
 
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Structure du projet
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.univ-nantes.fr/but-info-etu/info3/e2526/sae5/equipe-2-2/ktor_api.git
-git branch -M main
-git push -uf origin main
+src/main/kotlin/
+├── domain/
+│   ├── dto/           # Data Transfer Objects
+│   ├── entities/      # Entités métier
+│   ├── errors/        # Gestion des erreurs
+│   └── validators/    # Validateurs de données
+├── repositories/      # Couche d'accès aux données
+├── services/         # Logique métier
+├── routes/           # Définition des endpoints
+└── plugins/          # Configuration Ktor
 ```
 
-## Integrate with your tools
+## Gestion des erreurs
 
-- [ ] [Set up project integrations](https://gitlab.univ-nantes.fr/but-info-etu/info3/e2526/sae5/equipe-2-2/ktor_api/-/settings/integrations)
+Le système utilise un type `Result` pour encapsuler les succès et échecs :
 
-## Collaborate with your team
+```kotlin
+sealed class Result<out T> {
+    data class Success<T>(val data: T) : Result<T>()
+    data class Failure(val error: DomainError) : Result<Nothing>()
+}
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Les erreurs métier héritent de `DomainError` :
 
-## Test and Deploy
+```kotlin
+sealed class DomainError(val code: String, override val message: String) : Exception(message) {
+    data class NotFound(val resource: String, val id: Any? = null) : DomainError(...)
+    data class ValidationFailed(val errors: List<FieldError>) : DomainError(...)
+    // Autres types d'erreurs
+}
+```
 
-Use the built-in continuous integration in GitLab.
+## Création d'un nouveau module
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+### 1. Définir les DTOs
 
-***
+Créer les objets de transfert dans `domain/dto/` :
 
-# Editing this README
+```kotlin
+@Serializable
+data class CreateProductDto(
+    val name: String,
+    val price: Double,
+    val categoryId: Long
+)
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+@Serializable
+data class ProductResponseDto(
+    val id: Long,
+    val name: String,
+    val price: Double,
+    val categoryId: Long,
+    val createdAt: String
+)
+```
 
-## Suggestions for a good README
+### 2. Créer l'entité
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Définir l'entité métier dans `domain/entities/` :
 
-## Name
-Choose a self-explaining name for your project.
+```kotlin
+data class Product(
+    val id: Long? = null,
+    val name: String,
+    val price: Double,
+    val categoryId: Long,
+    val createdAt: LocalDateTime = LocalDateTime.now()
+)
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### 3. Implémenter le validateur
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Ajouter la validation dans `domain/validators/` :
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```kotlin
+class CreateProductValidator : Validator<CreateProductDto> {
+    override fun validate(data: CreateProductDto): Result<CreateProductDto> {
+        val errors = mutableListOf<FieldError>()
+        
+        if (data.name.isBlank()) {
+            errors.add(FieldError("name", "Name is required"))
+        }
+        
+        if (data.price <= 0) {
+            errors.add(FieldError("price", "Price must be positive"))
+        }
+        
+        return if (errors.isEmpty()) {
+            Result.Success(data)
+        } else {
+            Result.Failure(ErrorFactory.validation(*errors.toTypedArray()))
+        }
+    }
+}
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### 4. Créer le repository
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Implémenter l'accès aux données dans `repositories/` :
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```kotlin
+interface ProductRepository {
+    suspend fun findAll(): Result<List<Product>>
+    suspend fun findById(id: Long): Result<Product?>
+    suspend fun create(product: Product): Result<Product>
+    suspend fun update(id: Long, product: Product): Result<Product>
+    suspend fun delete(id: Long): Result<Boolean>
+}
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+class ProductRepositoryImpl(private val dataSource: DataSource) : ProductRepository {
+    override suspend fun findAll(): Result<List<Product>> {
+        return try {
+            dataSource.connection.use { connection ->
+                val sql = "SELECT * FROM products"
+                val statement = connection.prepareStatement(sql)
+                val resultSet = statement.executeQuery()
+                
+                val products = mutableListOf<Product>()
+                while (resultSet.next()) {
+                    products.add(resultSet.toProduct())
+                }
+                
+                Result.Success(products)
+            }
+        } catch (e: Exception) {
+            Result.Failure(DomainError.Internal("Failed to fetch products", e))
+        }
+    }
+    
+    // Autres méthodes...
+}
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### 5. Développer le service
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Implémenter la logique métier dans `services/` :
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```kotlin
+class ProductService(private val productRepository: ProductRepository) {
+    
+    suspend fun getAllProducts(): Result<List<ProductResponseDto>> {
+        return when (val result = productRepository.findAll()) {
+            is Result.Success -> Result.Success(result.data.map { it.toResponseDto() })
+            is Result.Failure -> result
+        }
+    }
+    
+    suspend fun createProduct(createProductDto: CreateProductDto): Result<ProductResponseDto> {
+        val product = Product(
+            name = createProductDto.name,
+            price = createProductDto.price,
+            categoryId = createProductDto.categoryId
+        )
+        
+        return when (val result = productRepository.create(product)) {
+            is Result.Success -> Result.Success(result.data.toResponseDto())
+            is Result.Failure -> result
+        }
+    }
+    
+    private fun Product.toResponseDto(): ProductResponseDto {
+        return ProductResponseDto(
+            id = id!!,
+            name = name,
+            price = price,
+            categoryId = categoryId,
+            createdAt = createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+    }
+}
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 6. Définir les routes
 
-## License
-For open source projects, say how it is licensed.
+Créer les endpoints dans `routes/` :
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```kotlin
+fun Route.productRoutes(productService: ProductService) {
+    route("/products") {
+        
+        get {
+            when (val result = productService.getAllProducts()) {
+                is Result.Success -> {
+                    call.respond(
+                        HttpStatusCode.OK,
+                        ApiResponse(success = true, data = result.data)
+                    )
+                }
+                is Result.Failure -> throw result.error
+            }
+        }
+        
+        post {
+            val createProductDto = call.receiveValidated(CreateProductValidator())
+            
+            when (val result = productService.createProduct(createProductDto)) {
+                is Result.Success -> {
+                    call.respond(
+                        HttpStatusCode.Created,
+                        ApiResponse(success = true, data = result.data)
+                    )
+                }
+                is Result.Failure -> throw result.error
+            }
+        }
+        
+        // Autres endpoints...
+    }
+}
+```
+
+### 7. Configurer l'injection de dépendances
+
+Ajouter dans `ServiceLocator` :
+
+```kotlin
+class ServiceLocator {
+    // Repositories
+    val productRepository by lazy {
+        ProductRepositoryImpl(dataSource)
+    }
+    
+    // Services
+    val productService by lazy {
+        ProductService(productRepository)
+    }
+}
+```
+
+### 8. Enregistrer les routes
+
+Ajouter dans `plugins/Routing.kt` :
+
+```kotlin
+fun Application.configureRouting(services: ServiceLocator) {
+    routing {
+        route("/api/v1") {
+            userRoutes(services.userService)
+            productRoutes(services.productService) // Nouvelle ligne
+        }
+    }
+}
+```
+
+## Documentation Swagger
+
+La documentation est générée automatiquement via le fichier `openapi/documentation.yaml`.
+
+Pour ajouter de nouveaux endpoints à la documentation :
+
+1. Définir le path dans la section `paths`
+2. Ajouter les schémas dans `components/schemas`
+3. Spécifier les réponses possibles
+
+Exemple pour un nouvel endpoint :
+
+```yaml
+/products:
+  get:
+    tags:
+      - Products
+    summary: Récupérer tous les produits
+    responses:
+      '200':
+        description: Liste des produits
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiResponse'
+```
+
+Accès à la documentation :
+- Interface Swagger : http://localhost:2020/swagger
+- Spécification OpenAPI : http://localhost:2020/openapi
+
+## Middleware de validation
+
+Le middleware `receiveValidated` permet de valider automatiquement les données d'entrée :
+
+```kotlin
+post {
+    val data = call.receiveValidated(MonValidateur())
+    // data est déjà validé ici
+}
+```
+
+En cas d'erreur de validation, une exception `DomainError.ValidationFailed` est automatiquement levée et gérée par le système d'erreur global.
+
+## Base de données
+
+Le projet utilise H2 en mémoire pour le développement. Les tables sont créées automatiquement au démarrage via les repositories.
+
+Pour ajouter une nouvelle table :
+
+1. Créer la méthode `createTableIfNotExists()` dans le repository
+2. L'appeler dans le constructeur du repository
+
+## Tests
+
+Pour tester les endpoints :
+
+```bash
+# Créer un produit
+curl -X POST http://localhost:2020/api/v1/products \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Produit Test", "price": 19.99, "categoryId": 1}'
+
+# Récupérer tous les produits
+curl -X GET http://localhost:2020/api/v1/products
+```
+
+## Bonnes pratiques
+
+- Toujours retourner un type `Result` depuis les repositories et services
+- Utiliser les validateurs pour toutes les données d'entrée
+- Lancer des `DomainError` spécifiques selon le contexte
+- Documenter chaque endpoint dans le fichier OpenAPI
+- Suivre la structure de dossiers établie
+- Nommer les classes de façon cohérente (suffixes Repository, Service, Validator)

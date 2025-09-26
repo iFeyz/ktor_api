@@ -1,0 +1,9 @@
+ktor:
+    application:
+        modules:
+            - com.iut.sae.ApplicationKt.module
+    deployment:
+        port: 2020
+        host : "localhost"
+postgres:
+  url: "jdbc:postgresql://localhost:5432/iut"
