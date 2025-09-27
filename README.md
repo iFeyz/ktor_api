@@ -325,3 +325,11 @@ curl -X GET http://localhost:2020/api/v1/products
 - Documenter chaque endpoint dans le fichier OpenAPI
 - Suivre la structure de dossiers établie
 - Nommer les classes de façon cohérente (suffixes Repository, Service, Validator)
+
+
+## Test
+
+```./gradlew test```
+ ```./gradlew test jacocoTestReport```
+
+ Retrouvable dans build/reports/index.html

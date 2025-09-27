@@ -8,6 +8,7 @@ plugins {
     kotlin("jvm") version "1.9.23"
     id("io.ktor.plugin") version "2.3.12"
     id("org.jetbrains.kotlin.plugin.serialization") version "1.9.23"
+    jacoco
 }
 
 group = "com.iut.sae"
@@ -18,6 +19,7 @@ application {
 }
 
 dependencies {
+    implementation("io.mockk:mockk:1.13.5")
     implementation("io.ktor:ktor-server-openapi:$ktor_version")
     implementation("io.ktor:ktor-server-swagger:$ktor_version")
     implementation("io.ktor:ktor-server-call-logging:$ktor_version")
