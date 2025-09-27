@@ -10,10 +10,12 @@ import com.iut.sae.app.middleware.receiveValidated
 
 
 fun Route.validationRoutes() {
+    
     route("/validation") {
         post{
             val data = call.receiveValidated(CreateUserValidator())
             call.respond(HttpStatusCode.OK, data)
         }
     }
+    
 }
