@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import java.util.UUID
 
 class UserServiceFindByEmailTest {
 
@@ -25,13 +26,15 @@ class UserServiceFindByEmailTest {
     @Test
     fun `should return user successfully when email is unique`() = runBlocking {
         val createUserDto = CreateUserDto(
-            name = "Arthur Jochum",
-            email = "arthur.jochum@gmail.com",
+            name = "Arthur",
+            email = "arthur@gmail.com",
             age = 25,
         )
 
+        val userUuid = UUID.randomUUID().toString()
+
         val createdUser = User(
-            id = 1L,
+            id = userUuid,
             name = createUserDto.name,
             email = createUserDto.email,
             age = createUserDto.age
@@ -46,7 +49,7 @@ class UserServiceFindByEmailTest {
 
         assertTrue(result is Result.Success)
         val responseDto = result.data
-        assertEquals(1L, responseDto.id)
+        assertEquals(userUuid, responseDto.id)
         assertEquals(createUserDto.name, responseDto.name)
         assertEquals(createUserDto.email, responseDto.email)
         assertEquals(createUserDto.age, responseDto.age)
@@ -58,15 +61,17 @@ class UserServiceFindByEmailTest {
     @Test
     fun `should return failure when email is not unique`() = runBlocking {
         val createUserDto = CreateUserDto(
-            name = "Arthur Jochum First",
-            email = "arthur.jochum@gmail.com",
+            name = "Arthur First",
+            email = "arthur@gmail.com",
             age = 25,
         )
 
+        val userUuid = UUID.randomUUID().toString()
+
         val existingUser = User(
-            id = 99L,
+            id = userUuid,
             name = "Existing User",
-            email = "arthur.jochum@gmail.com",
+            email = "arthur@gmail.com",
             age = 30
         )
 
@@ -88,10 +93,10 @@ class UserServiceFindByEmailTest {
 
     @Test
     fun `should fail when findByEmail fails`() = runBlocking {
-        val dto = CreateUserDto("Arthur Jochum", "arthur.jochum@gmail.com", 35)
+        val dto = CreateUserDto("Arthur", "arthur@gmail.com", 35)
         val dbError = DomainError.Internal("DB connection lost")
 
-        coEvery { mockRepository.findByEmail("arthur.jochum@gmail.com") } returns
+        coEvery { mockRepository.findByEmail("arthur@gmail.com") } returns
             Result.Failure(dbError) 
 
         val result = userService.createUser(dto)
@@ -103,10 +108,10 @@ class UserServiceFindByEmailTest {
 
     @Test
     fun `should fail when create fails`() = runBlocking {
-        val dto = CreateUserDto("Arthur Jochum", "arthur.jochum@gmail.com", 28)
+        val dto = CreateUserDto("Arthur ", "arthur@gmail.com", 28)
         val createError = DomainError.Internal("Insert failed")
 
-        coEvery { mockRepository.findByEmail("arthur.jochum@gmail.com") } returns
+        coEvery { mockRepository.findByEmail("arthur@gmail.com") } returns
             Result.Success(null) 
         coEvery { mockRepository.create(any()) } returns
             Result.Failure(createError) 

@@ -14,8 +14,8 @@ class CreateUserValidatorTest {
     @Test
     fun `should return success when all fields are valid`() {
         val validDto = CreateUserDto (
-            name = "Arhtur Jochum",
-            email = "arthur.jochum@gmail.com",
+            name = "Arhtur ",
+            email = "arthur@gmail.com",
             age = 21,
         )
 
@@ -29,7 +29,7 @@ class CreateUserValidatorTest {
     fun `should return failure when name is empty`() {
         val invalidDto = CreateUserDto (
             name = "",
-            email = "arthur.jochum@gmail.com",
+            email = "arthur@gmail.com",
             age = 21,
         )
 
