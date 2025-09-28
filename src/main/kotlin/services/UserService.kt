@@ -8,6 +8,7 @@ import com.iut.sae.domain.errors.DomainError
 import com.iut.sae.domain.errors.Result
 import com.iut.sae.repositories.UserRepository
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 class UserService(private val userRepository: UserRepository) {
 
@@ -18,7 +19,7 @@ class UserService(private val userRepository: UserRepository) {
         }
     }
 
-    suspend fun getUserById(id: Long): Result<UserResponseDto> {
+    suspend fun getUserById(id: String): Result<UserResponseDto> {
         return when (val result = userRepository.findById(id)) {
             is Result.Success -> {
                 if (result.data != null) {
@@ -32,7 +33,6 @@ class UserService(private val userRepository: UserRepository) {
     }
 
     suspend fun createUser(createUserDto: CreateUserDto): Result<UserResponseDto> {
-        // Check if email already exists
         when (val emailCheck = userRepository.findByEmail(createUserDto.email)) {
             is Result.Success -> {
                 if (emailCheck.data != null) {
@@ -42,8 +42,8 @@ class UserService(private val userRepository: UserRepository) {
             is Result.Failure -> return emailCheck
         }
 
-        // Create new user
         val user = User(
+            id = UUID.randomUUID().toString(),
             name = createUserDto.name,
             email = createUserDto.email,
             age = createUserDto.age
@@ -55,8 +55,7 @@ class UserService(private val userRepository: UserRepository) {
         }
     }
 
-    suspend fun updateUser(id: Long, updateUserDto: UpdateUserDto): Result<UserResponseDto> {
-        // First, get the existing user
+    suspend fun updateUser(id: String, updateUserDto: UpdateUserDto): Result<UserResponseDto> {
         val existingUserResult = userRepository.findById(id)
         if (existingUserResult is Result.Failure) {
             return existingUserResult
@@ -65,7 +64,6 @@ class UserService(private val userRepository: UserRepository) {
         val existingUser = (existingUserResult as Result.Success).data
             ?: return Result.Failure(DomainError.NotFound("User", id))
 
-        // Check if email is being updated and if it already exists
         updateUserDto.email?.let { newEmail ->
             if (newEmail != existingUser.email) {
                 when (val emailCheck = userRepository.findByEmail(newEmail)) {
@@ -79,7 +77,6 @@ class UserService(private val userRepository: UserRepository) {
             }
         }
 
-        // Create updated user with merged data
         val updatedUser = existingUser.copy(
             name = updateUserDto.name ?: existingUser.name,
             email = updateUserDto.email ?: existingUser.email,
@@ -92,7 +89,7 @@ class UserService(private val userRepository: UserRepository) {
         }
     }
 
-    suspend fun deleteUser(id: Long): Result<Unit> {
+    suspend fun deleteUser(id: String): Result<Unit> {
         return when (val result = userRepository.delete(id)) {
             is Result.Success -> Result.Success(Unit)
             is Result.Failure -> result

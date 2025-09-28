@@ -2,17 +2,26 @@ package com.iut.sae.di
 
 import com.iut.sae.services.*
 import com.iut.sae.repositories.*
+import org.postgresql.ds.PGSimpleDataSource
 import org.h2.jdbcx.JdbcDataSource
 import javax.sql.DataSource
 
-class ServiceLocator {
+class ServiceLocator(private val useInMemoryDb: Boolean = false) {
     
-    // Database
+    // Database -> Need better class support ( Singleton -> Object )
     val dataSource: DataSource by lazy {
-        JdbcDataSource().apply {
-            setURL("jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
-            user = "sa"
-            password = ""
+        if (useInMemoryDb) {
+            // H2 in-memory database for testing/development
+            JdbcDataSource().apply {
+                setURL("jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=PostgreSQL")
+                user = "sa"
+                password = ""
+            }
+        } else {
+            // PostgreSQL for production
+            PGSimpleDataSource().apply {
+                setURL("jdbc:postgresql://localhost:5432/iut")
+            }
         }
     }
     
@@ -28,5 +37,14 @@ class ServiceLocator {
     
     val userService by lazy {
         UserService(userRepository)
+    }
+    
+    // Authentication services
+    val authService by lazy {
+        com.iut.sae.app.auth.AuthService()
+    }
+    
+    val authUserService by lazy {
+        com.iut.sae.services.AuthUserService(userRepository, authService)
     }
 }

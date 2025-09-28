@@ -2,6 +2,64 @@
 
 Ce guide présente l'architecture mise en place pour développer une API REST avec Kotlin et Ktor.
 
+## Setup
+
+### Installation PostgreSQL
+
+#### macOS
+```bash
+# Avec Homebrew
+brew install postgresql@15
+brew services start postgresql@15
+
+# Créer la base de données
+createdb iut
+```
+
+#### Linux (Ubuntu/Debian)
+```bash
+sudo apt update
+sudo apt install postgresql postgresql-contrib
+sudo systemctl start postgresql
+
+# Créer la base de données
+sudo -u postgres createdb iut
+```
+
+#### Windows
+Télécharger et installer depuis : https://www.postgresql.org/download/windows/
+
+### Configuration de la base de données
+
+1. **Connexion simple (sans mot de passe)**
+```yaml
+# src/main/resources/application.yaml
+postgres:
+  url: "jdbc:postgresql://localhost:5432/iut"
+```
+
+2. **Connexion avec identifiants**
+```yaml
+postgres:
+  url: "jdbc:postgresql://localhost:5432/iut?user=username&password=password"
+```
+
+### Lancer l'application
+
+```bash
+# Avec base de données PostgreSQL
+./gradlew run
+
+# Sans base de données (utilise une base H2 en mémoire)
+./gradlew run --args="--no-database"
+```
+
+L'option `--no-database` créé une base de données temporaire en mémoire qui :
+- Ne nécessite aucune installation
+- Se réinitialise à chaque lancement
+- Parfait pour les tests et le développement rapide
+
+
 ## Structure du projet
 
 ```
@@ -326,6 +384,65 @@ curl -X GET http://localhost:2020/api/v1/products
 - Suivre la structure de dossiers établie
 - Nommer les classes de façon cohérente (suffixes Repository, Service, Validator)
 
+
+## Authentification et autorisation
+
+Le système d'authentification utilise JWT avec des rôles hiérarchiques (USER, ADMIN).
+
+### Configuration
+
+```kotlin
+// Définir les routes avec protection par rôle
+userRoute("/user") {
+    get { /* accessible par USER et ADMIN */ }
+}
+
+adminRoute("/admin") {
+    get { /* accessible par ADMIN uniquement */ }
+}
+
+protectedRoute("/profile") {
+    get { /* accessible par tout utilisateur authentifié */ }
+}
+
+publicRoute("/public") {
+    get { /* accessible sans authentification */ }
+}
+```
+
+### Endpoints disponibles
+
+**Authentification :**
+- `POST /auth/register` - Inscription utilisateur
+- `POST /auth/login` - Connexion utilisateur  
+- `GET /auth/me` - Informations utilisateur connecté
+
+**Test d'autorisation :**
+- `GET /api/public` - Endpoint public
+- `GET /api/protected` - Endpoint protégé (authentification requise)
+- `GET /api/user` - Endpoint USER (rôle USER ou ADMIN)
+- `GET /api/admin` - Endpoint ADMIN (rôle ADMIN uniquement)
+
+**Gestion des utilisateurs :**
+- `GET /users` - Liste tous les utilisateurs (ADMIN)
+- `POST /users` - Créer un utilisateur (ADMIN)
+- `GET /users/{id}` - Voir un utilisateur (utilisateur propriétaire ou ADMIN)
+- `PUT /users/{id}` - Modifier un utilisateur (ADMIN)
+- `DELETE /users/{id}` - Supprimer un utilisateur (ADMIN)
+
+### Script de test
+
+Lancer le script de test complet :
+
+```bash
+./test_auth.sh
+```
+
+Le script teste automatiquement :
+- Inscription et connexion avec utilisateur unique par exécution
+- Tous les endpoints avec permissions appropriées
+- Gestion des erreurs et refus d'accès
+- Format des réponses JSON
 
 ## Test
 

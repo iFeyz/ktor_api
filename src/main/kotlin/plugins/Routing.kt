@@ -10,19 +10,15 @@ import io.ktor.server.response.*
 fun Application.configureRouting(services: ServiceLocator) {
     routing {
 
-        get("/") {
-            call.respondText("Hello World!")
-        }
-
         route("/api/v1") {
 
-            healthRoutes(
-                services.healthService
-            )
-            
+            healthRoutes(services.healthService)
+
+            authRoutes(services.authUserService)
+
             userRoutes(services.userService)
             
-            errorExampleRoutes()
+
         }
     }
 }

@@ -18,9 +18,35 @@ data class UpdateUserDto(
 
 @Serializable
 data class UserResponseDto(
-    val id: Long,
+    val id: String,
     val name: String,
     val email: String,
-    val age: Int,
+    val age: Int?,
     val createdAt: String
+)
+
+// Response DTOs for API responses
+@Serializable
+data class UsersListResponseData(
+    val users: List<UserResponseDto>,
+    val requestedBy: String
+)
+
+@Serializable
+data class UserCreatedResponseData(
+    val user: UserResponseDto,
+    val createdBy: String
+)
+
+@Serializable
+data class UserUpdatedResponseData(
+    val user: UserResponseDto,
+    val updatedBy: String
+)
+
+@Serializable
+data class UserDeletedResponseData(
+    val message: String,
+    val deletedUserId: String,
+    val deletedBy: String
 )

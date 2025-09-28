@@ -1,127 +1,1187 @@
 openapi: 3.0.3
 info:
   title: IUT SAE API
-  description: API de gestion des utilisateurs
-  version: 1.0.0
+  description: Complete API documentation with authentication, user management, and comprehensive error handling
+  version: 2.0.0
+  contact:
+    name: API Support
+    email: support@iut-sae.com
 
 servers:
-  - url: http://localhost:2020/api/v1
+  - url: http://localhost:2020
+    description: Local development server
+  - url: https://api.iut-sae.com
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User authentication and registration endpoints
+  - name: Users
+    description: User management operations (role-based access)
+  - name: Health
+    description: System health monitoring
+  - name: Test
+    description: Test endpoints for various authentication levels
+  - name: Error Examples
+    description: Example error responses for testing
+
+security:
+  - BearerAuth: []
 
 paths:
-  /users:
-    get:
+  # Authentication Endpoints
+  /api/v1/auth/register:
+    post:
       tags:
-        - Users
-      summary: Récupérer tous les utilisateurs
+        - Authentication
+      summary: Register a new user
+      description: Public endpoint to create a new user account with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              valid:
+                value:
+                  email: john.doe@example.com
+                  password: SecurePass123!
+                  name: John Doe
       responses:
-        '200':
-          description: Liste des utilisateurs
+        '201':
+          description: User successfully registered
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiResponse'
+                $ref: '#/components/schemas/AuthResponse'
+              examples:
+                success:
+                  value:
+                    success: true
+                    data:
+                      token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                      user:
+                        id: 550e8400-e29b-41d4-a716-446655440000
+                        email: john.doe@example.com
+                        name: John Doe
+                        role: USER
+                        authProvider: EMAIL
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login with email and password
+      description: Authenticate user and receive JWT token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              valid:
+                value:
+                  email: john.doe@example.com
+                  password: SecurePass123!
+      responses:
+        '200':
+          description: Successfully authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Get current user information
+      description: Returns the authenticated user's profile information
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+              examples:
+                user:
+                  value:
+                    success: true
+                    data:
+                      user:
+                        id: 550e8400-e29b-41d4-a716-446655440000
+                        email: john.doe@example.com
+                        name: John Doe
+                        role: USER
+                        authProvider: EMAIL
+                admin:
+                  value:
+                    success: true
+                    data:
+                      user:
+                        id: 550e8400-e29b-41d4-a716-446655440001
+                        email: admin@example.com
+                        name: Admin User
+                        role: ADMIN
+                        authProvider: EMAIL
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # User Management Endpoints
+  /api/v1/users:
+    get:
+      tags:
+        - Users
+      summary: List all users
+      description: Get a list of all users in the system. Requires ADMIN role.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: Page number for pagination
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+        - name: limit
+          in: query
+          description: Number of items per page
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: sortBy
+          in: query
+          description: Field to sort by
+          schema:
+            type: string
+            enum: [createdAt, name, email, role]
+            default: createdAt
+        - name: order
+          in: query
+          description: Sort order
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     post:
       tags:
         - Users
-      summary: Créer un nouvel utilisateur
+      summary: Create a new user
+      description: Create a new user account. Requires ADMIN role.
+      security:
+        - BearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateUserDto'
+            examples:
+              normalUser:
+                value:
+                  name: Jane Smith
+                  email: jane.smith@example.com
+                  age: 28
+                  role: USER
+              adminUser:
+                value:
+                  name: Admin Smith
+                  email: admin.smith@example.com
+                  age: 35
+                  role: ADMIN
       responses:
         '201':
-          description: Utilisateur créé
+          description: User successfully created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserCreatedResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
-  /users/{id}:
+  /api/v1/users/{id}:
     get:
       tags:
         - Users
-      summary: Récupérer un utilisateur par ID
+      summary: Get user by ID
+      description: |
+        Retrieve a specific user by their ID.
+        - Users with USER role can only view their own profile
+        - Users with ADMIN role can view any profile
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
           required: true
+          description: User ID (UUID format)
           schema:
-            type: integer
+            type: string
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
       responses:
         '200':
-          description: Utilisateur trouvé
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     put:
       tags:
         - Users
-      summary: Mettre à jour un utilisateur
+      summary: Update user
+      description: Update an existing user. Requires ADMIN role.
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
           required: true
+          description: User ID (UUID format)
           schema:
-            type: integer
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateUserDto'
+            examples:
+              updateName:
+                value:
+                  name: Updated Name
+              updateAll:
+                value:
+                  name: New Name
+                  email: newemail@example.com
+                  age: 30
+                  role: ADMIN
       responses:
         '200':
-          description: Utilisateur mis à jour
+          description: User successfully updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserUpdatedResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     delete:
       tags:
         - Users
-      summary: Supprimer un utilisateur
+      summary: Delete user
+      description: Permanently delete a user. Requires ADMIN role.
+      security:
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
           required: true
+          description: User ID (UUID format)
           schema:
-            type: integer
+            type: string
+            format: uuid
       responses:
         '200':
-          description: Utilisateur supprimé
+          description: User successfully deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDeletedResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # Health Endpoint
+  /api/v1/health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Check if the API is running and healthy
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                healthy:
+                  value:
+                    status: healthy
+                    timestamp: 1704067200000
+                    uptime: 3600000
+                    version: 2.0.0
+
+  # Test Endpoints
+  /api/v1/api/public:
+    get:
+      tags:
+        - Test
+      summary: Public test endpoint
+      description: Accessible without authentication
+      security: []
+      responses:
+        '200':
+          description: Public endpoint response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+  /api/v1/api/protected:
+    get:
+      tags:
+        - Test
+      summary: Protected test endpoint
+      description: Requires authentication (any role)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Protected endpoint response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/api/user:
+    get:
+      tags:
+        - Test
+      summary: User role test endpoint
+      description: Requires USER role or higher
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User endpoint response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/api/admin:
+    get:
+      tags:
+        - Test
+      summary: Admin role test endpoint
+      description: Requires ADMIN role
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Admin endpoint response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/api/profile:
+    get:
+      tags:
+        - Test
+      summary: Get user profile
+      description: Returns authenticated user's profile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/api/admin/users:
+    get:
+      tags:
+        - Test
+      summary: Admin users list test
+      description: Test endpoint for admin user listing
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Test users list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/api/admin/promote:
+    post:
+      tags:
+        - Test
+      summary: Promote user test
+      description: Test endpoint for user promotion
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User promoted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/debug-user:
+    get:
+      tags:
+        - Test
+      summary: Debug user endpoint
+      description: Debug endpoint for testing user authentication
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Debug information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  # Error Example Endpoints
+  /api/v1/error-examples/not-found:
+    get:
+      tags:
+        - Error Examples
+      summary: Not Found error example
+      description: Returns a 404 Not Found error
+      security: []
+      responses:
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/error-examples/forbidden:
+    get:
+      tags:
+        - Error Examples
+      summary: Forbidden error example
+      description: Returns a 403 Forbidden error
+      security: []
+      responses:
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/error-examples/unauthorized:
+    get:
+      tags:
+        - Error Examples
+      summary: Unauthorized error example
+      description: Returns a 401 Unauthorized error
+      security: []
+      responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/error-examples/validation:
+    get:
+      tags:
+        - Error Examples
+      summary: Validation error example
+      description: Returns a 400 Validation Failed error with field errors
+      security: []
+      responses:
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/error-examples/already-exists:
+    get:
+      tags:
+        - Error Examples
+      summary: Already Exists error example
+      description: Returns a 409 Conflict error
+      security: []
+      responses:
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /api/v1/error-examples/internal-with-cause:
+    get:
+      tags:
+        - Error Examples
+      summary: Internal error with cause example
+      description: Returns a 500 Internal Server Error with cause details
+      security: []
+      responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT Bearer token authentication.
+        
+        To authenticate:
+        1. Use `/api/v1/auth/login` or `/api/v1/auth/register` to obtain a JWT token
+        2. Add the token to the Authorization header: `Bearer <token>`
+        
+        Token contains:
+        - User ID (sub)
+        - Email
+        - Name
+        - Role (USER or ADMIN)
+        - Expiration time
+
   schemas:
+    # Authentication Schemas
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+        - name
+      properties:
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: john.doe@example.com
+          minLength: 5
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          description: Strong password (min 8 chars, uppercase, lowercase, number)
+          example: SecurePass123!
+          minLength: 8
+          maxLength: 100
+        name:
+          type: string
+          description: User's full name
+          example: John Doe
+          minLength: 2
+          maxLength: 100
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: john.doe@example.com
+        password:
+          type: string
+          format: password
+          description: User's password
+          example: SecurePass123!
+
+    AuthResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+              description: JWT authentication token
+              example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+            user:
+              $ref: '#/components/schemas/UserResponse'
+
+    # User Schemas
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique user identifier
+          example: 550e8400-e29b-41d4-a716-446655440000
+        name:
+          type: string
+          description: User's full name
+          example: John Doe
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: john.doe@example.com
+        age:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 150
+          description: User's age
+          example: 25
+        role:
+          type: string
+          enum: [USER, ADMIN]
+          description: User's role in the system
+          example: USER
+        authProvider:
+          type: string
+          enum: [EMAIL, GOOGLE, GITHUB]
+          description: Authentication provider
+          example: EMAIL
+        isEmailVerified:
+          type: boolean
+          description: Whether the user's email is verified
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          description: Account creation timestamp
+          example: 2024-01-01T12:00:00Z
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+          example: 2024-01-01T12:00:00Z
+
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        email:
+          type: string
+          format: email
+          example: john.doe@example.com
+        name:
+          type: string
+          example: John Doe
+        role:
+          type: string
+          enum: [USER, ADMIN]
+          example: USER
+        authProvider:
+          type: string
+          enum: [EMAIL, GOOGLE, GITHUB]
+          example: EMAIL
+
     CreateUserDto:
       type: object
       required:
         - name
         - email
-        - age
       properties:
         name:
           type: string
-          example: "Arthur Dupont"
+          description: User's full name
+          example: Jane Smith
+          minLength: 2
+          maxLength: 100
         email:
           type: string
-          example: "arthur.dupont@example.com"
+          format: email
+          description: User's email address
+          example: jane.smith@example.com
+          minLength: 5
+          maxLength: 255
         age:
           type: integer
-          example: 24
+          nullable: true
+          minimum: 1
+          maximum: 150
+          description: User's age
+          example: 28
+        role:
+          type: string
+          enum: [USER, ADMIN]
+          default: USER
+          description: User's role
+          example: USER
 
     UpdateUserDto:
       type: object
       properties:
         name:
           type: string
-          example: "Arthur Martin"
+          description: User's full name
+          example: Updated Name
+          minLength: 2
+          maxLength: 100
         email:
           type: string
-          example: "arthur.martin@example.com"
+          format: email
+          description: User's email address
+          example: newemail@example.com
+          minLength: 5
+          maxLength: 255
         age:
           type: integer
-          example: 25
+          nullable: true
+          minimum: 1
+          maximum: 150
+          description: User's age
+          example: 30
+        role:
+          type: string
+          enum: [USER, ADMIN]
+          description: User's role
+          example: USER
 
+    # Response Schemas
     ApiResponse:
       type: object
       properties:
         success:
           type: boolean
+          description: Indicates if the request was successful
+          example: true
         data:
           type: object
+          description: Response data (varies by endpoint)
+        error:
+          $ref: '#/components/schemas/ErrorResponse'
         timestamp:
           type: integer
+          format: int64
+          description: Response timestamp
+          example: 1704067200000
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Error code for programmatic handling
+          example: VALIDATION_FAILED
+        message:
+          type: string
+          description: Human-readable error message
+          example: Validation failed for one or more fields
+        details:
+          type: object
+          description: Additional error details
+        fields:
+          type: array
+          description: Field-specific errors (for validation errors)
+          items:
+            $ref: '#/components/schemas/FieldError'
+        timestamp:
+          type: integer
+          format: int64
+          description: Error timestamp
+          example: 1704067200000
+
+    FieldError:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Field name that caused the error
+          example: email
+        message:
+          type: string
+          description: Error message for this field
+          example: Invalid email format
+
+    CurrentUserResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/UserResponse'
+
+    UsersListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            users:
+              type: array
+              items:
+                $ref: '#/components/schemas/User'
+            requestedBy:
+              type: string
+              description: Name of the admin who requested the list
+              example: Admin User
+            pagination:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  example: 1
+                limit:
+                  type: integer
+                  example: 20
+                total:
+                  type: integer
+                  example: 100
+                totalPages:
+                  type: integer
+                  example: 5
+
+    UserCreatedResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            createdBy:
+              type: string
+              description: Name of the admin who created the user
+              example: Admin User
+
+    UserUpdatedResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            updatedBy:
+              type: string
+              description: Name of the admin who updated the user
+              example: Admin User
+
+    UserDeletedResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            message:
+              type: string
+              example: User deleted successfully
+            deletedUserId:
+              type: string
+              format: uuid
+              example: 550e8400-e29b-41d4-a716-446655440000
+            deletedBy:
+              type: string
+              example: Admin User
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+          example: healthy
+        timestamp:
+          type: integer
+          format: int64
+          example: 1704067200000
+        uptime:
+          type: integer
+          format: int64
+          description: Uptime in milliseconds
+          example: 3600000
+        version:
+          type: string
+          example: 2.0.0
+        database:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [connected, disconnected]
+              example: connected
+            responseTime:
+              type: integer
+              description: Database response time in ms
+              example: 5
+
+    TestResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          additionalProperties: true
+          example:
+            message: This is a test endpoint
+            access: authenticated users only
+            user: John Doe
+            role: USER
+
+    ProfileResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              example: 550e8400-e29b-41d4-a716-446655440000
+            email:
+              type: string
+              format: email
+              example: john.doe@example.com
+            name:
+              type: string
+              example: John Doe
+            role:
+              type: string
+              enum: [USER, ADMIN]
+              example: USER
+
+  responses:
+    ValidationError:
+      description: Validation failed for one or more fields
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          examples:
+            invalidEmail:
+              value:
+                success: false
+                error:
+                  code: VALIDATION_FAILED
+                  message: Validation failed for one or more fields
+                  fields:
+                    - field: email
+                      message: Invalid email format
+            multipleErrors:
+              value:
+                success: false
+                error:
+                  code: VALIDATION_FAILED
+                  message: Validation failed for one or more fields
+                  fields:
+                    - field: email
+                      message: Email is required
+                    - field: password
+                      message: Password must be at least 8 characters
+                    - field: age
+                      message: Age must be between 1 and 150
+
+    UnauthorizedError:
+      description: Authentication required or invalid token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          examples:
+            noToken:
+              value:
+                success: false
+                error:
+                  code: UNAUTHORIZED
+                  message: Authentication required. Please provide a valid JWT token
+            invalidToken:
+              value:
+                success: false
+                error:
+                  code: INVALID_TOKEN
+                  message: Invalid or expired JWT token
+            expiredToken:
+              value:
+                success: false
+                error:
+                  code: TOKEN_EXPIRED
+                  message: JWT token has expired. Please login again
+
+    ForbiddenError:
+      description: Insufficient permissions to access this resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          examples:
+            insufficientRole:
+              value:
+                success: false
+                error:
+                  code: FORBIDDEN
+                  message: You don't have permission to access this resource. ADMIN role required
+            accessDenied:
+              value:
+                success: false
+                error:
+                  code: ACCESS_DENIED
+                  message: You can only view your own profile
+
+    NotFoundError:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          examples:
+            userNotFound:
+              value:
+                success: false
+                error:
+                  code: NOT_FOUND
+                  message: User with ID '550e8400-e29b-41d4-a716-446655440000' not found
+            resourceNotFound:
+              value:
+                success: false
+                error:
+                  code: NOT_FOUND
+                  message: The requested resource was not found
+
+    ConflictError:
+      description: Resource already exists
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          examples:
+            emailExists:
+              value:
+                success: false
+                error:
+                  code: ALREADY_EXISTS
+                  message: User with email 'john.doe@example.com' already exists
+            duplicateResource:
+              value:
+                success: false
+                error:
+                  code: CONFLICT
+                  message: A resource with the same identifier already exists
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          examples:
+            databaseError:
+              value:
+                success: false
+                error:
+                  code: INTERNAL_ERROR
+                  message: Failed to connect to database
+                  details:
+                    cause: Connection timeout after 5000ms
+            unexpectedError:
+              value:
+                success: false
+                error:
+                  code: INTERNAL_ERROR
+                  message: An unexpected error occurred. Please try again later
+                  details:
+                    requestId: 550e8400-e29b-41d4-a716-446655440000

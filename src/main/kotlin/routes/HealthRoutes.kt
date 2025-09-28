@@ -17,14 +17,6 @@ fun Route.healthRoutes(
             call.respond(HttpStatusCode.OK, result)
         }
 
-
-        get("/throws") {
-            val results = healthService.throwHealth()
-            call.respond(results)
-        }
-
-
-
     }
 
 

@@ -1,6 +1,7 @@
 package com.iut.sae.repositories
 
 import com.iut.sae.domain.entities.User
+import com.iut.sae.domain.entities.AuthProvider
 import com.iut.sae.domain.errors.DomainError
 import com.iut.sae.domain.errors.Result
 import java.sql.Connection
@@ -12,11 +13,12 @@ import javax.sql.DataSource
 
 interface UserRepository {
     suspend fun findAll(): Result<List<User>>
-    suspend fun findById(id: Long): Result<User?>
+    suspend fun findById(id: String): Result<User?>
     suspend fun findByEmail(email: String): Result<User?>
     suspend fun create(user: User): Result<User>
-    suspend fun update(id: Long, user: User): Result<User>
-    suspend fun delete(id: Long): Result<Boolean>
+    suspend fun update(id: String, user: User): Result<User>
+    suspend fun findByOAuthId(oauthId: String, provider: AuthProvider): User?
+    suspend fun delete(id: String): Result<Boolean>
 }
 
 class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
@@ -29,12 +31,17 @@ class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
         dataSource.connection.use { connection ->
             val sql = """
                 CREATE TABLE IF NOT EXISTS users (
-                    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                    id VARCHAR(255) PRIMARY KEY,
                     name VARCHAR(100) NOT NULL,
                     email VARCHAR(255) NOT NULL UNIQUE,
-                    age INT NOT NULL,
+                    age INT,
+                    role VARCHAR(50) DEFAULT 'USER',
+                    auth_provider VARCHAR(50) DEFAULT 'EMAIL',
+                    oauth_id VARCHAR(255),
+                    password_hash VARCHAR(255),
+                    is_email_verified BOOLEAN DEFAULT FALSE,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """.trimIndent()
             
@@ -61,12 +68,12 @@ class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
         }
     }
 
-    override suspend fun findById(id: Long): Result<User?> {
+    override suspend fun findById(id: String): Result<User?> {
         return try {
             dataSource.connection.use { connection ->
                 val sql = "SELECT * FROM users WHERE id = ?"
                 val statement = connection.prepareStatement(sql)
-                statement.setLong(1, id)
+                statement.setString(1, id)
                 val resultSet = statement.executeQuery()
                 
                 val user = if (resultSet.next()) {
@@ -107,29 +114,33 @@ class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
         return try {
             dataSource.connection.use { connection ->
                 val sql = """
-                    INSERT INTO users (name, email, age, created_at, updated_at) 
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO users (id, name, email, age, role, auth_provider, oauth_id, password_hash, is_email_verified, created_at, updated_at) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent()
                 
-                val statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)
-                statement.setString(1, user.name)
-                statement.setString(2, user.email)
-                statement.setInt(3, user.age)
-                statement.setTimestamp(4, java.sql.Timestamp.valueOf(user.createdAt))
-                statement.setTimestamp(5, java.sql.Timestamp.valueOf(user.updatedAt))
+                val statement = connection.prepareStatement(sql)
+                statement.setString(1, user.id)
+                statement.setString(2, user.name)
+                statement.setString(3, user.email)
+                if (user.age != null) {
+                    statement.setInt(4, user.age)
+                } else {
+                    statement.setNull(4, java.sql.Types.INTEGER)
+                }
+                statement.setString(5, user.role.name)
+                statement.setString(6, user.authProvider.name)
+                statement.setString(7, user.oauthId)
+                statement.setString(8, user.passwordHash)
+                statement.setBoolean(9, user.isEmailVerified)
+                statement.setTimestamp(10, java.sql.Timestamp.valueOf(user.createdAt))
+                statement.setTimestamp(11, java.sql.Timestamp.valueOf(user.updatedAt))
                 
                 val affectedRows = statement.executeUpdate()
                 if (affectedRows == 0) {
                     return Result.Failure(DomainError.Internal("Creating user failed, no rows affected"))
                 }
                 
-                val generatedKeys = statement.generatedKeys
-                if (generatedKeys.next()) {
-                    val id = generatedKeys.getLong(1)
-                    Result.Success(user.copy(id = id))
-                } else {
-                    Result.Failure(DomainError.Internal("Creating user failed, no ID obtained"))
-                }
+                Result.Success(user)
             }
         } catch (e: Exception) {
             if (e.message?.contains("Duplicate entry") == true && e.message?.contains("email") == true) {
@@ -140,27 +151,36 @@ class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
         }
     }
 
-    override suspend fun update(id: Long, user: User): Result<User> {
+    override suspend fun update(id: String, user: User): Result<User> {
         return try {
             dataSource.connection.use { connection ->
                 val sql = """
                     UPDATE users 
-                    SET name = ?, email = ?, age = ?, updated_at = ? 
+                    SET name = ?, email = ?, age = ?, role = ?, auth_provider = ?, oauth_id = ?, password_hash = ?, is_email_verified = ?, updated_at = ? 
                     WHERE id = ?
                 """.trimIndent()
                 
                 val statement = connection.prepareStatement(sql)
                 statement.setString(1, user.name)
                 statement.setString(2, user.email)
-                statement.setInt(3, user.age)
-                statement.setTimestamp(4, java.sql.Timestamp.valueOf(LocalDateTime.now()))
-                statement.setLong(5, id)
+                if (user.age != null) {
+                    statement.setInt(3, user.age)
+                } else {
+                    statement.setNull(3, java.sql.Types.INTEGER)
+                }
+                statement.setString(4, user.role.name)
+                statement.setString(5, user.authProvider.name)
+                statement.setString(6, user.oauthId)
+                statement.setString(7, user.passwordHash)
+                statement.setBoolean(8, user.isEmailVerified)
+                statement.setTimestamp(9, java.sql.Timestamp.valueOf(LocalDateTime.now()))
+                statement.setString(10, id)
                 
                 val affectedRows = statement.executeUpdate()
                 if (affectedRows == 0) {
                     Result.Failure(DomainError.NotFound("User", id))
                 } else {
-                    Result.Success(user.copy(id = id, updatedAt = LocalDateTime.now()))
+                    Result.Success(user.copy(updatedAt = LocalDateTime.now()))
                 }
             }
         } catch (e: Exception) {
@@ -172,12 +192,12 @@ class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
         }
     }
 
-    override suspend fun delete(id: Long): Result<Boolean> {
+    override suspend fun delete(id: String): Result<Boolean> {
         return try {
             dataSource.connection.use { connection ->
                 val sql = "DELETE FROM users WHERE id = ?"
                 val statement = connection.prepareStatement(sql)
-                statement.setLong(1, id)
+                statement.setString(1, id)
                 
                 val affectedRows = statement.executeUpdate()
                 if (affectedRows == 0) {
@@ -191,12 +211,37 @@ class UserRepositoryImpl(private val dataSource: DataSource) : UserRepository {
         }
     }
 
+    override suspend fun findByOAuthId(oauthId: String, provider: AuthProvider): User? {
+        return try {
+            dataSource.connection.use { connection ->
+                val sql = "SELECT * FROM users WHERE oauth_id = ? AND auth_provider = ?"
+                val statement = connection.prepareStatement(sql)
+                statement.setString(1, oauthId)
+                statement.setString(2, provider.name)
+                val resultSet = statement.executeQuery()
+                
+                if (resultSet.next()) {
+                    resultSet.toUser()
+                } else {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun ResultSet.toUser(): User {
         return User(
-            id = getLong("id"),
+            id = getString("id"),
             name = getString("name"),
             email = getString("email"),
-            age = getInt("age"),
+            age = getObject("age") as? Int,
+            role = com.iut.sae.domain.entities.Role.valueOf(getString("role")),
+            authProvider = AuthProvider.valueOf(getString("auth_provider")),
+            oauthId = getString("oauth_id"),
+            passwordHash = getString("password_hash"),
+            isEmailVerified = getBoolean("is_email_verified"),
             createdAt = getTimestamp("created_at").toLocalDateTime(),
             updatedAt = getTimestamp("updated_at").toLocalDateTime()
         )

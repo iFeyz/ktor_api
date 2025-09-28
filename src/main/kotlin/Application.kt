@@ -12,6 +12,7 @@ import io.ktor.server.routing.*
 import com.iut.sae.plugins.configureRouting
 import com.iut.sae.plugins.configureErrorHandling
 import com.iut.sae.plugins.configureOpenAPI
+import com.iut.sae.plugins.configureAuthentication
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.serialization.kotlinx.json.*
 
@@ -19,6 +20,14 @@ import io.ktor.serialization.kotlinx.json.*
 
 
 fun main(args: Array<String>) {
+    // Check for --no-database argument
+    val useInMemoryDb = args.contains("--no-database")
+    
+    if (useInMemoryDb) {
+        println("Starting with in-memory H2 database (temporary, will reset on restart)")
+    } else {
+        println("Starting with PostgreSQL database")
+    }
 
     val config = ApplicationConfig("application.yaml")
 
@@ -31,15 +40,16 @@ fun main(args: Array<String>) {
         Netty,
         port = serverConfig.port,
         host = serverConfig.host,
-        module = Application::module
+        module = { module(useInMemoryDb) }
     ).start(wait = true)
 }
 
 
-fun Application.module() {
+fun Application.module(useInMemoryDb: Boolean = false) {
 
-    val services = ServiceLocator()
+    val services = ServiceLocator(useInMemoryDb)
     configureErrorHandling()
+    configureAuthentication()
     configureOpenAPI()
 
     install(ContentNegotiation) {
@@ -48,11 +58,4 @@ fun Application.module() {
 
     configureRouting(services)
 
-
-
-
-
-    // configureSerialization()
-   // configureDatabases()
-   // configureRouting()
 }

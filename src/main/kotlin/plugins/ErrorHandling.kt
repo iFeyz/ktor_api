@@ -17,18 +17,15 @@ fun Application.configureErrorHandling() {
     val logger = LoggerFactory.getLogger("ErrorHandling")
     
     install(StatusPages) {
-        // Handle domain errors (intentional business logic errors)
+
         exception<DomainError> { call, error ->
             val (status, apiError) = HttpErrorMapper.toHttpResponse(error)
 
-            // Log based on error type
             when (error) {
                 is DomainError.Internal -> {
-                    // Log internal errors with full details (these are unexpected)
                     logger.error("Internal error occurred: ${error.message}", error.cause)
                 }
                 else -> {
-                    // Log intentional business errors as info (expected behavior)
                     logger.info("Business error: ${error.code} - ${error.message} for ${call.request.local.uri}")
                 }
             }
@@ -43,7 +40,6 @@ fun Application.configureErrorHandling() {
             )
         }
 
-        // Handle validation errors from request parsing
         exception<BadRequestException> { call, cause ->
             logger.warn("Bad request to ${call.request.local.uri}: ${cause.message}")
             
@@ -64,7 +60,6 @@ fun Application.configureErrorHandling() {
             )
         }
 
-        // Handle unexpected exceptions (unintentional errors)
         exception<Throwable> { call, cause ->
             logger.error("Unhandled exception for ${call.request.local.uri}: ${cause.message}", cause)
 
@@ -81,7 +76,6 @@ fun Application.configureErrorHandling() {
             )
         }
 
-        // Handle 404
         status(HttpStatusCode.NotFound) { call, _ ->
             logger.info("404 - Endpoint not found: ${call.request.local.uri}")
             
