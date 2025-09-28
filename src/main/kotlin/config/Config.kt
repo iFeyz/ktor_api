@@ -42,6 +42,7 @@ fun Application.loadServerConfig(): ServerConfig {
 }
 
 // TODO  Add validator for better security
+// TODO Move JWT Config in .env
 object AuthConfig {
 
     val jwt = JWTConfig(

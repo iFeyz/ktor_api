@@ -50,4 +50,8 @@ dependencies {
     
     // Date/Time handling
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.4.1")
+
+    // Env
+    implementation("io.github.cdimascio:dotenv-kotlin:6.5.1")
+
 }
